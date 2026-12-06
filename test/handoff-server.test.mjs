@@ -156,9 +156,11 @@ test("handoff cleanup requires authorization and affects only the selected archi
   assert.equal((await (await fetch(`${state.base}/api/handoffs`)).json()).total, 0);
 });
 
-test("handoffs page supports direct navigation", async context => {
+test("handoffs and Insights prototype pages support direct navigation", async context => {
   const state = await setup(context);
-  const response = await fetch(`${state.base}/handoffs`);
-  assert.equal(response.status, 200);
-  assert.match(await response.text(), /Session Steward/);
+  for (const route of ["/handoffs", "/insights", "/insights/"]) {
+    const response = await fetch(`${state.base}${route}`);
+    assert.equal(response.status, 200);
+    assert.match(await response.text(), /Session Steward/);
+  }
 });

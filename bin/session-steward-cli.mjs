@@ -57,6 +57,18 @@ const { values } = parseArgs({
     overview: {
       type: "boolean",
     },
+    insights: {
+      type: "boolean",
+    },
+    scale: {
+      type: "string",
+    },
+    date: {
+      type: "string",
+    },
+    project: {
+      type: "string",
+    },
     provider: {
       type: "string",
     },
@@ -89,6 +101,26 @@ async function main() {
   const { createProviderSettings } = await import("../lib/settings.mjs");
   let settings = await createProviderSettings();
   const providerId = values.provider || settings.getActiveProviderId();
+  if (values.insights) {
+    if (values.overview || values.backups) throw new Error("Choose one of overview, backups or insights.");
+    // Insights reads both agents unless one is named; each keeps its own home.
+    const overrides = {};
+    if (values["codex-home"] !== undefined) overrides.codex = values["codex-home"];
+    if (values["claude-home"] !== undefined) overrides["claude-code"] = values["claude-home"];
+    if (Object.keys(overrides).length) settings = await createProviderSettings({ providerHomeOverrides: overrides });
+    await runCli({
+      insights: true,
+      insightsProvider: values.provider ?? "all",
+      json: values.json ?? false,
+      date: values.date,
+      project: values.project,
+      providerHome: settings.getHome(values.provider || "codex"),
+      providerId: values.provider || "codex",
+      scale: values.scale,
+      settings,
+    });
+    return;
+  }
   if (!["codex", "claude-code"].includes(providerId)) throw new Error("Provider must be codex or claude-code.");
   const homeOption = providerId === "codex" ? values["codex-home"] : values["claude-home"];
 

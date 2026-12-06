@@ -11,6 +11,7 @@ Codex can delete a session, and Claude Code can purge a project. Built-in deleti
 - Find inactive or large sessions across workspaces. Switch between Codex and Claude Code, then filter by archive status, name, or session ID.
 - Open a session before deciding. See a distilled timeline of recent messages, file changes, commands, and command results, plus recognized storage and token use.
 - Continue a Codex conversation in Claude Code, or the other way around with Handoffs.
+- See your sessions, time, and tokens over time with Insights, and play a recap of the month or year.
 - Clean selected sessions using a plan you review first, with a local backup, verification afterward, and recovery when cleanup needs attention.
 
 ## Try Session Steward locally
@@ -65,6 +66,12 @@ The native delete commands are useful when you already know what should go. They
 A session can have more than its transcript. Depending on the provider and storage version, it may also have history or registry entries, logs, checkpoints, and other linked records. Removing a JSONL file by hand can leave those records behind.
 
 Session Steward starts from the session instead of a file path. It finds supported related records, shows them in one cleanup plan, and leaves storage it does not recognize alone. You can review several candidates together without treating every old session as safe to delete.
+
+## See how you used Codex and Claude Code
+
+Open **Insights** in the browser to see your sessions, time, projects, and tokens for a day, week, month, or year. Session Steward keeps a local history for Insights. You can turn it off or delete it from the Insights settings menu.
+
+**Compiled** plays your month or year as a short recap. Download the cards as images and post them yourself. Session Steward makes them on your computer and does not upload your stats.
 
 ## Use the browser, CLI, or MCP
 
@@ -188,7 +195,7 @@ Codex and Claude Code CLI sessions are supported on macOS, Linux, and Windows. L
 
 Inside WSL, Session Steward uses the Linux home folder. Run it from Windows to manage sessions in your Windows profile.
 
-Compatibility coverage was refreshed on November 28, 2026 for [Codex CLI 0.172.0](https://github.com/openai/codex/releases/tag/rust-v0.172.0), ChatGPT 26.1120.50957, [Claude Code 2.1.332](https://github.com/anthropics/claude-code/releases/tag/v2.1.332), and Claude Desktop 6.28899.6. The regression suite exercises current and previous Codex database schemas, cleanup and recovery, plus transcripts recorded with the official Claude CLIs against local mock responses. Desktop checks cover local storage metadata and synthetic records, rather than every app workflow.
+Compatibility coverage was refreshed on December 6, 2026 for [Codex CLI 0.174.0](https://github.com/openai/codex/releases/tag/rust-v0.174.0), ChatGPT 26.1201.41126, [Claude Code 2.1.337](https://github.com/anthropics/claude-code/releases/tag/v2.1.337), and [Claude Desktop 18.35363.2](https://downloads.claude.ai/releases/darwin/universal/RELEASES.json). The regression suite exercises current and previous Codex database schemas, cleanup and recovery, plus transcripts recorded with the official Claude CLIs against local mock responses. Desktop checks cover local storage metadata and synthetic records, rather than every app workflow.
 
 Storage checks still run against the actual files before cleanup. Unrecognized files are reported and retained, including Codex attachment files whose ownership cannot be established safely. Claude print-mode (`sdk-cli`) sessions are recognized as local CLI sessions.
 

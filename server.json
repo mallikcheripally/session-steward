@@ -2,18 +2,18 @@
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "io.github.mallikcheripally/session-steward",
   "title": "Session Steward",
-  "description": "Review and safely clean local Codex and Claude Code sessions",
+  "description": "Review and delete old Claude Code and Codex sessions on your machine",
   "repository": {
     "url": "https://github.com/mallikcheripally/session-steward",
     "source": "github",
     "id": "1318506845"
   },
-  "version": "0.13.0",
+  "version": "0.14.0",
   "packages": [
     {
       "registryType": "npm",
       "identifier": "session-steward",
-      "version": "0.13.0",
+      "version": "0.14.0",
       "transport": {
         "type": "stdio"
       },
@@ -25,5 +25,5 @@
       ]
     }
   ],
-  "websiteUrl": "https://github.com/mallikcheripally/session-steward#readme"
+  "websiteUrl": "https://mallikcheripally.com/open-source/session-steward"
 }
