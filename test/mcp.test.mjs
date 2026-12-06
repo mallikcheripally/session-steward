@@ -30,6 +30,7 @@ import { holdFileLock } from "./fixtures/file-lock.mjs";
 const TOOL_NAMES = [
   "clean_sessions",
   "find_sessions",
+  "get_insights",
   "get_overview",
   "inspect_session",
   "list_backups",

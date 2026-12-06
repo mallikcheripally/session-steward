@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.14.0] - 2026-12-06
+
+### Added
+
+- Insights shows sessions, time, tokens, projects, and activity by day, week, month, or year, in the browser, CLI, and MCP.
+- Compiled recaps turn a month or year into shareable cards. Download one image or all cards as a ZIP.
+- Local history keeps past activity counted after cleanup, with controls to turn it off or delete it.
+
+### Changed
+
+- Updated compatibility coverage for ChatGPT 26.1201.41126, Codex CLI 0.174.0, Claude Desktop 18.35363.2, and Claude Code 2.1.337.
+
+### Fixed
+
+- Close Insights scans and databases before browser or MCP shutdown, including on Windows. Interrupted scans keep verified totals and resume on the next run.
+
 ## [0.13.0] - 2026-11-28
 
 ### Added

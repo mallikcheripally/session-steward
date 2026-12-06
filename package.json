@@ -1,8 +1,8 @@
 {
   "name": "session-steward",
-  "version": "0.13.0",
+  "version": "0.14.0",
   "mcpName": "io.github.mallikcheripally/session-steward",
-  "description": "Codex and Claude Code session manager - browse and delete old sessions. Browser UI + CLI + MCP",
+  "description": "Claude Code and Codex session manager: review old sessions and delete the ones you pick. Browser app, CLI and MCP server.",
   "license": "MIT",
   "author": "Mallik Cheripally",
   "type": "module",
@@ -16,7 +16,7 @@
     "type": "git",
     "url": "git+https://github.com/mallikcheripally/session-steward.git"
   },
-  "homepage": "https://github.com/mallikcheripally/session-steward#readme",
+  "homepage": "https://mallikcheripally.com/open-source/session-steward",
   "bugs": "https://github.com/mallikcheripally/session-steward/issues",
   "keywords": [
     "codex",

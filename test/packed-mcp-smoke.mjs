@@ -15,6 +15,7 @@ if (!executable) {
 const expectedTools = [
   "clean_sessions",
   "find_sessions",
+  "get_insights",
   "get_overview",
   "inspect_session",
   "list_backups",

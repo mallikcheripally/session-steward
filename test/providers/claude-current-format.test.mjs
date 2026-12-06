@@ -9,10 +9,10 @@ import { createClaudeHomeFixture, removeClaudeHomeFixture } from "../fixtures/cl
 const claude = getProvider("claude-code");
 // Recorded with the official CLIs in isolated homes, --bare --print,
 // and a loopback SSE mock. No real model request or credentials were used.
-const transcripts = new Map(await Promise.all(["2.1.325", "2.1.330", "2.1.332"].map(async (version) => [
+const transcripts = new Map(await Promise.all(["2.1.325", "2.1.330", "2.1.332", "2.1.337"].map(async (version) => [
   version, await fs.readFile(new URL(`../fixtures/claude-${version}.jsonl`, import.meta.url), "utf8"),
 ])));
-const transcript = transcripts.get("2.1.332");
+const transcript = transcripts.get("2.1.337");
 const recordedId = "44444444-4444-4444-8444-444444444444";
 
 for (const [version, transcript] of transcripts) {
@@ -82,6 +82,40 @@ test("current Claude Desktop metadata is skipped without hiding unknown records 
   assert.equal((await claude.readSessionTokens(options)).total, 8);
   assert.ok((await claude.diagnoseStorageCompatibility(fixture)).builtFor.claudeDesktop.includes("6.28899.6"));
 });
+
+for (const scope of ["core", "deep"]) {
+  test(`Claude Desktop 18.35363.2 metadata survives ${scope} cleanup and restore`, async (context) => {
+    const fixture = await createClaudeHomeFixture();
+    context.after(() => removeClaudeHomeFixture(fixture));
+    // Synthetic values for fields seen in current local Desktop records. The
+    // session-storage modules in the official 18.35363.2 archive match the
+    // installed app byte for byte; no private record values are copied here.
+    const state = JSON.parse(await fs.readFile(fixture.desktopStatePath, "utf8"));
+    Object.assign(state, {
+      recordKind: "session", bridgeSessionIds: [], completedTurns: 1,
+      lastAssistantCliSessionId: fixture.desktopId,
+      gitAnchors: [], writtenBranches: [], shellFolders: [],
+    });
+    const savedState = `${JSON.stringify(state)}\n`;
+    const contents = transcript.replaceAll(recordedId, fixture.desktopId).replaceAll('"sdk-cli"', '"claude-desktop"');
+    await fs.writeFile(fixture.desktopStatePath, savedState);
+    await fs.writeFile(fixture.desktopTranscript, contents);
+    const compatibility = await claude.diagnoseStorageCompatibility(fixture);
+    assert.equal(compatibility.status, "ready");
+    assert.ok(compatibility.builtFor.claudeDesktop.includes("18.35363.2"));
+    const record = await claude.getSessionRecord({ ...fixture, id: fixture.desktopId });
+    assert.equal(record.surface, "desktop");
+    assert.equal(record.cwd, state.originCwd);
+    const store = await claude.loadDeletionStore({ ...fixture, recordIds: [fixture.desktopId] });
+    const plan = await claude.planSessionDeletion({ store, recordIds: [fixture.desktopId] });
+    const result = await claude.executeSessionDeletion({ store, plan, scope });
+    assert.equal((await claude.verifySessionDeletion({ store, plan, scope })).complete, true);
+    await assert.rejects(fs.access(fixture.desktopStatePath), { code: "ENOENT" });
+    await claude.restoreSessionDeletionBackup({ ...fixture, backupDirectory: result.backupDirectory });
+    assert.equal(await fs.readFile(fixture.desktopStatePath, "utf8"), savedState);
+    assert.equal(await fs.readFile(fixture.desktopTranscript, "utf8"), contents);
+  });
+}
 
 test("Claude accepts CLI and print-mode copies of one local session while retaining unknown entrypoints", async (context) => {
   const fixture = await createClaudeHomeFixture();

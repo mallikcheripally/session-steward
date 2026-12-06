@@ -23,8 +23,9 @@ async function currentFixture(context, version = "0.172.0") {
   context.after(() => removeCodexHomeFixture(fixture.codexHome));
   const threads = queryRows(fixture.stateDatabasePath, "select * from threads");
   await rm(fixture.stateDatabasePath);
-  // Upstream 0.172.0 has the same 64 state migrations as 0.171.0.
-  const schemaVersion = version === "0.172.0" ? "0.171.0" : version;
+  // Upstream 0.172.0–0.174.0 have the same 64 state migrations as 0.171.0
+  // (verified against the SQL file hashes in each official release tag).
+  const schemaVersion = ["0.172.0", "0.173.0", "0.174.0"].includes(version) ? "0.171.0" : version;
   const schema = await readFile(new URL(`../fixtures/codex-${schemaVersion}-state.sql`, import.meta.url), "utf8");
   const database = new DatabaseSync(fixture.stateDatabasePath);
   try {
@@ -51,7 +52,7 @@ async function currentFixture(context, version = "0.172.0") {
   return fixture;
 }
 
-for (const version of ["0.169.0", "0.171.0", "0.172.0"]) {
+for (const version of ["0.169.0", "0.171.0", "0.172.0", "0.173.0", "0.174.0"]) {
   for (const scope of ["core", "deep"]) {
     test(`Codex ${version} ${scope} cleanup removes owned metadata, verifies it, and restores it`, async (context) => {
       const fixture = await currentFixture(context, version);

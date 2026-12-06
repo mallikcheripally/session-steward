@@ -13,6 +13,10 @@ assertSupportedNode();
 if (process.argv[2] === "mcp") {
   process.argv.splice(2, 1);
   await import("./session-steward-mcp.mjs");
+} else if (process.argv[2] === "insights") {
+  // "session-steward insights [--scale month] [--date YYYY-MM-DD] [--json]"
+  process.argv.splice(2, 1, "--insights");
+  await import("./session-steward-cli.mjs");
 } else if (process.argv[2] === "update") {
   process.argv.splice(2, 1);
   if (process.argv.length !== 2) {
