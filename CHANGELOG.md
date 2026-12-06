@@ -12,6 +12,10 @@
 
 - Updated compatibility coverage for ChatGPT 26.1201.41126, Codex CLI 0.174.0, Claude Desktop 18.35363.2, and Claude Code 2.1.337.
 
+### Fixed
+
+- Close Insights scans and databases before browser or MCP shutdown, including on Windows. Interrupted scans keep verified totals and resume on the next run.
+
 ## [0.13.0] - 2026-11-28
 
 ### Added

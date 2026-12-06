@@ -173,3 +173,27 @@ test("an Insights cache that cannot be opened says so", async () => {
     await removeCodexHomeFixture(fixture.codexHome);
   }
 });
+
+test("closing Insights waits for an in-flight index read and prevents reopening", async () => {
+  const world = await forkWorld();
+  try {
+    const reading = assert.rejects(world.service().read({ scale: "year" }), /closed/u);
+    await Promise.all([world.service().close(), world.service().close()]);
+    await reading;
+    await assert.rejects(world.service().read(), /closed/u);
+  } finally {
+    await world.close();
+  }
+});
+
+test("closing Insights joins a background scan before releasing the cache", async () => {
+  const world = await forkWorld();
+  try {
+    const result = await world.service().read({ scale: "month", anchor: "2026-02-15" });
+    assert.equal(result.scan.running, true);
+    await world.service().close();
+    await assert.rejects(world.service().read(), /closed/u);
+  } finally {
+    await world.close();
+  }
+});

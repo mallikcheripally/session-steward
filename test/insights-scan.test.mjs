@@ -138,7 +138,33 @@ test("an aborted scan keeps what it already read", async () => {
   }
 });
 
-test("the cache database is private to its owner", async () => {
+test("a shutdown during a transcript read keeps verified totals and leaves the change pending", async () => {
+  const { root, data } = await workspace();
+  const transcript = path.join(root, "resume.jsonl");
+  await fs.writeFile(transcript, "first\n");
+  const facts = [fact("resume", transcript)];
+  const store = await createInsightsScanStore({ dataDirectory: data });
+  try {
+    await scanSessions({ pending: await pendingScans(facts, store.read()), store, readEvents: async () => result(3, 4) });
+    await fs.appendFile(transcript, "second\n");
+    const controller = new AbortController();
+    await scanSessions({
+      pending: await pendingScans(facts, store.read()), store, signal: controller.signal,
+      readEvents: async () => { controller.abort(); return result(1, 1); },
+    });
+    assert.equal(store.read().get("resume").asks, 3);
+    const remaining = await pendingScans(facts, store.read());
+    assert.equal(remaining.length, 1);
+    await scanSessions({ pending: remaining, store, readEvents: async () => result(5, 6) });
+    assert.equal(store.read().get("resume").asks, 5);
+    assert.equal((await pendingScans(facts, store.read())).length, 0);
+  } finally {
+    store.close();
+    await fs.rm(root, { recursive: true, force: true });
+  }
+});
+
+test("the cache database uses owner-only POSIX permissions", { skip: process.platform === "win32" && "Windows does not expose POSIX file modes." }, async () => {
   const { root, data } = await workspace();
   const store = await createInsightsScanStore({ dataDirectory: data });
   try {

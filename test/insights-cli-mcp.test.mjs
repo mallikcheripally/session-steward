@@ -12,16 +12,18 @@ import { InMemoryTransport } from "@modelcontextprotocol/server";
 
 import { createMcpServer } from "../lib/mcp.mjs";
 import { createSessionProtectionStore } from "../lib/session-protections.mjs";
+import { createInsightsService } from "../lib/insights-service.mjs";
 import { createCodexHomeFixture, removeCodexHomeFixture } from "./fixtures/codex-home.mjs";
 
 const repositoryRoot = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
 
-async function fixtureHomes(context) {
+async function fixtureHomes(context, beforeCleanup = async () => {}) {
   const fixture = await createCodexHomeFixture();
   const root = await fs.mkdtemp(path.join(os.tmpdir(), "insights-surfaces-"));
   const claudeHome = path.join(root, "claude-home");
   await fs.mkdir(claudeHome, { recursive: true });
   context.after(async () => {
+    await beforeCleanup();
     await removeCodexHomeFixture(fixture.codexHome);
     await fs.rm(root, { recursive: true, force: true });
   });
@@ -29,17 +31,22 @@ async function fixtureHomes(context) {
 }
 
 test("get_insights reports a period for agents, with its completeness", async (context) => {
-  const homes = await fixtureHomes(context);
+  let client;
+  let server;
+  const homes = await fixtureHomes(context, async () => {
+    await client?.close();
+    await server?.close();
+  });
   const settings = { getHome: (id) => id === "codex" ? homes.codexHome : homes.claudeHome };
-  const server = createMcpServer({
+  const insights = createInsightsService({ settings, dataDirectory: path.join(homes.root, "data") });
+  server = createMcpServer({
     settings,
-    insightsDataDirectory: path.join(homes.root, "data"),
+    insightsService: insights,
     protectionStore: createSessionProtectionStore({ configDirectory: path.join(homes.root, "config") }),
   });
-  const client = new Client({ name: "insights-test", version: "1.0.0" });
+  client = new Client({ name: "insights-test", version: "1.0.0" });
   const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
   await Promise.all([client.connect(clientTransport), server.connect(serverTransport)]);
-  context.after(() => Promise.allSettled([client.close(), server.close()]));
 
   const result = await client.callTool({ name: "get_insights", arguments: { scale: "year", date: "2026-03-10" } });
   assert.notEqual(result.isError, true, result.content?.[0]?.text);
@@ -54,6 +61,10 @@ test("get_insights reports a period for agents, with its completeness", async (c
 
   const refused = await client.callTool({ name: "get_insights", arguments: { scale: "fortnight" } });
   assert.equal(refused.isError, true);
+  await client.close();
+  await server.close();
+  await assert.rejects(insights.read(), /closed/u);
+  await server.close();
 });
 
 test("the CLI prints Insights as text or JSON and refuses an unknown scale", async (context) => {
