@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { copyFile, readFile, rm } from "node:fs/promises";
+import { copyFile, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import test from "node:test";
@@ -10,6 +10,35 @@ import { queryRows } from "../../lib/storage/sqlite.mjs";
 import { createCodexHomeFixture, fixtureSessionIds, removeCodexHomeFixture } from "../fixtures/codex-home.mjs";
 
 const codex = getProvider("codex");
+
+for (const target of [
+  { name: "Codex CLI", version: "0.177.1", key: "codexCli", fixture: "codex-0.177.1" },
+  { name: "ChatGPT Desktop", version: "26.1209.21633", key: "chatgptDesktop", fixture: "codex-chatgpt-26.1209.21633" },
+  { name: "Codex CLI", version: "0.177.4", key: "codexCli", fixture: "codex-0.177.4" },
+  { name: "ChatGPT Desktop", version: "26.1209.41427", key: "chatgptDesktop", fixture: "codex-chatgpt-26.1209.41427" },
+]) {
+  test(`${target.name} ${target.version} fresh and resumed messages and usage are readable`, async (context) => {
+    const fixture = await createCodexHomeFixture();
+    context.after(() => removeCodexHomeFixture(fixture.codexHome));
+    const options = { codexHome: fixture.codexHome, id: fixtureSessionIds.parent };
+    const session = await codex.getSessionRecord(options);
+    // Recorded with the CLI and the desktop bundle's CLI against loopback
+    // Responses mocks. Keep the message and usage records with invented text.
+    const raw = await readFile(new URL(`../fixtures/${target.fixture}.jsonl`, import.meta.url), "utf8");
+    await writeFile(session.rolloutPath, raw);
+    const events = await codex.readSessionEvents({ ...options, tokens: true });
+    assert.equal(events.window.complete, true);
+    assert.equal(events.summary.asks, 2);
+    assert.deepEqual(events.events.filter(({ kind }) => kind === "ask" || kind === "said").map(({ text }) => text), [
+      "Compatibility fixture request.", "Compatibility fixture response.",
+      "Compatibility fixture resumed request.", "Compatibility fixture resumed response.",
+    ]);
+    assert.equal(events.tokens.total, 16);
+    const compatibility = await codex.diagnoseStorageCompatibility(fixture);
+    assert.ok(compatibility.builtFor[target.key].includes(target.version));
+  });
+}
+
 function ownedTables(version) {
   return [
     ...["thread_attachments", "guardian_review_feedback", "thread_read_receipts"]
@@ -23,9 +52,9 @@ async function currentFixture(context, version = "0.172.0") {
   context.after(() => removeCodexHomeFixture(fixture.codexHome));
   const threads = queryRows(fixture.stateDatabasePath, "select * from threads");
   await rm(fixture.stateDatabasePath);
-  // Upstream 0.172.0–0.174.0 have the same 64 state migrations as 0.171.0
+  // These newer releases have the same 64 state migrations as 0.171.0
   // (verified against the SQL file hashes in each official release tag).
-  const schemaVersion = ["0.172.0", "0.173.0", "0.174.0"].includes(version) ? "0.171.0" : version;
+  const schemaVersion = version === "0.169.0" ? version : "0.171.0";
   const schema = await readFile(new URL(`../fixtures/codex-${schemaVersion}-state.sql`, import.meta.url), "utf8");
   const database = new DatabaseSync(fixture.stateDatabasePath);
   try {
@@ -52,7 +81,7 @@ async function currentFixture(context, version = "0.172.0") {
   return fixture;
 }
 
-for (const version of ["0.169.0", "0.171.0", "0.172.0", "0.173.0", "0.174.0"]) {
+for (const version of ["0.169.0", "0.171.0", "0.172.0", "0.173.0", "0.174.0", "0.177.1"]) {
   for (const scope of ["core", "deep"]) {
     test(`Codex ${version} ${scope} cleanup removes owned metadata, verifies it, and restores it`, async (context) => {
       const fixture = await currentFixture(context, version);

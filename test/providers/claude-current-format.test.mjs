@@ -9,7 +9,8 @@ import { createClaudeHomeFixture, removeClaudeHomeFixture } from "../fixtures/cl
 const claude = getProvider("claude-code");
 // Recorded with the official CLIs in isolated homes, --bare --print,
 // and a loopback SSE mock. No real model request or credentials were used.
-const transcripts = new Map(await Promise.all(["2.1.325", "2.1.330", "2.1.332", "2.1.337"].map(async (version) => [
+const resumedVersions = new Set(["2.1.341", "2.1.345", "2.1.346"]);
+const transcripts = new Map(await Promise.all(["2.1.325", "2.1.330", "2.1.332", "2.1.337", ...resumedVersions].map(async (version) => [
   version, await fs.readFile(new URL(`../fixtures/claude-${version}.jsonl`, import.meta.url), "utf8"),
 ])));
 const transcript = transcripts.get("2.1.337");
@@ -36,10 +37,11 @@ for (const [version, transcript] of transcripts) {
       assert.equal(events.coverage.unmapped, 0);
       assert.deepEqual(events.events.filter(({ kind }) => kind === "ask" || kind === "said").map(({ text }) => text), [
         "Compatibility fixture request.", "Compatibility fixture response.",
+        ...(resumedVersions.has(version) ? ["Compatibility fixture resumed request.", "Compatibility fixture resumed response."] : []),
       ]);
       const tokens = await claude.readSessionTokens({ ...fixture, id: fixture.cliId });
       assert.equal(tokens.available, true);
-      assert.equal(tokens.total, 8);
+      assert.equal(tokens.total, resumedVersions.has(version) ? 16 : 8);
       const store = await claude.loadDeletionStore({ ...fixture, recordIds: [fixture.cliId] });
       const plan = await claude.planSessionDeletion({ store, recordIds: [fixture.cliId] });
       const result = await claude.executeSessionDeletion({ store, plan, scope });
@@ -84,12 +86,10 @@ test("current Claude Desktop metadata is skipped without hiding unknown records 
 });
 
 for (const scope of ["core", "deep"]) {
-  test(`Claude Desktop 18.35363.2 metadata survives ${scope} cleanup and restore`, async (context) => {
+  test(`Claude Desktop 19.9903.1 keeps shared data through ${scope} cleanup and restore`, async (context) => {
     const fixture = await createClaudeHomeFixture();
     context.after(() => removeClaudeHomeFixture(fixture));
-    // Synthetic values for fields seen in current local Desktop records. The
-    // session-storage modules in the official 18.35363.2 archive match the
-    // installed app byte for byte; no private record values are copied here.
+    // Synthetic values for fields seen in current local Desktop records.
     const state = JSON.parse(await fs.readFile(fixture.desktopStatePath, "utf8"));
     Object.assign(state, {
       recordKind: "session", bridgeSessionIds: [], completedTurns: 1,
@@ -100,9 +100,17 @@ for (const scope of ["core", "deep"]) {
     const contents = transcript.replaceAll(recordedId, fixture.desktopId).replaceAll('"sdk-cli"', '"claude-desktop"');
     await fs.writeFile(fixture.desktopStatePath, savedState);
     await fs.writeFile(fixture.desktopTranscript, contents);
+    const folder = path.dirname(fixture.desktopStatePath);
+    const backlog = path.join(folder, "backlog");
+    await fs.mkdir(backlog);
+    const shared = new Map([
+      [path.join(folder, "account-plugins-sent.json"), '["fixture-plugin"]\n'],
+      [path.join(backlog, "tasks.json"), '{"version":1,"items":[]}\n'],
+    ]);
+    for (const [file, value] of shared) await fs.writeFile(file, value);
     const compatibility = await claude.diagnoseStorageCompatibility(fixture);
     assert.equal(compatibility.status, "ready");
-    assert.ok(compatibility.builtFor.claudeDesktop.includes("18.35363.2"));
+    assert.ok(compatibility.builtFor.claudeDesktop.includes("19.9903.1"));
     const record = await claude.getSessionRecord({ ...fixture, id: fixture.desktopId });
     assert.equal(record.surface, "desktop");
     assert.equal(record.cwd, state.originCwd);
@@ -114,6 +122,7 @@ for (const scope of ["core", "deep"]) {
     await claude.restoreSessionDeletionBackup({ ...fixture, backupDirectory: result.backupDirectory });
     assert.equal(await fs.readFile(fixture.desktopStatePath, "utf8"), savedState);
     assert.equal(await fs.readFile(fixture.desktopTranscript, "utf8"), contents);
+    for (const [file, value] of shared) assert.equal(await fs.readFile(file, "utf8"), value);
   });
 }
 

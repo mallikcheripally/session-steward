@@ -45,6 +45,28 @@ test("insights answers from the session index without waiting for the transcript
   assert.equal(body.scan.coverage.sessions, body.summary.sessions);
 });
 
+test("browser polling settles after a cache failure and an explicit refresh can recover", async (context) => {
+  const { fixture, read } = await setup(context);
+  const blockedCache = path.join(fixture.codexHome, "config", "insights.sqlite");
+  await fs.mkdir(blockedCache, { recursive: true });
+  const first = await read();
+  assert.equal(first.body.history.unavailable, true);
+  let next;
+  for (let attempt = 0; attempt < 10; attempt += 1) {
+    next = await read();
+    if (next.body.scan.failed) break;
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  }
+  assert.equal(next.body.scan.failed, true);
+  assert.equal(next.body.scan.running, false);
+  assert.equal((await read()).body.scan.running, false);
+
+  await fs.rmdir(blockedCache);
+  const recovered = await read("?refresh=true");
+  assert.equal(recovered.body.history.unavailable, false);
+  assert.equal((await fs.stat(blockedCache)).isFile(), true);
+});
+
 test("a comparison period is cut to the same number of elapsed days", async (context) => {
   const state = await setup(context);
   const { body } = await state.read("?scale=month&anchor=2026-03-10");
