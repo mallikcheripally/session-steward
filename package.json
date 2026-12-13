@@ -1,6 +1,6 @@
 {
   "name": "session-steward",
-  "version": "0.14.0",
+  "version": "0.14.1",
   "mcpName": "io.github.mallikcheripally/session-steward",
   "description": "Claude Code and Codex session manager: review old sessions and delete the ones you pick. Browser app, CLI and MCP server.",
   "license": "MIT",

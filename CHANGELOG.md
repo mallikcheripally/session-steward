@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.14.1] - 2026-12-13
+
+- Updated compatibility for Codex CLI 0.177.4, ChatGPT Desktop 26.1209.41427, Claude Code 2.1.346, and Claude Desktop 19.9903.1.
+- Codex cleanup now includes turn metadata for the selected chats. Claude Desktop plugin and backlog data are recognized as shared and kept.
+- Insights shows an error when its cache can’t open instead of continuing to load.
+
 ## [0.14.0] - 2026-12-06
 
 ### Added
