@@ -9,7 +9,7 @@ import { createClaudeHomeFixture, removeClaudeHomeFixture } from "../fixtures/cl
 const claude = getProvider("claude-code");
 // Recorded with the official CLIs in isolated homes, --bare --print,
 // and a loopback SSE mock. No real model request or credentials were used.
-const resumedVersions = new Set(["2.1.341", "2.1.345", "2.1.346"]);
+const resumedVersions = new Set(["2.1.341", "2.1.345", "2.1.346", "2.1.353"]);
 const transcripts = new Map(await Promise.all(["2.1.325", "2.1.330", "2.1.332", "2.1.337", ...resumedVersions].map(async (version) => [
   version, await fs.readFile(new URL(`../fixtures/claude-${version}.jsonl`, import.meta.url), "utf8"),
 ])));
@@ -86,7 +86,7 @@ test("current Claude Desktop metadata is skipped without hiding unknown records 
 });
 
 for (const scope of ["core", "deep"]) {
-  test(`Claude Desktop 19.9903.1 keeps shared data through ${scope} cleanup and restore`, async (context) => {
+  test(`Claude Desktop 19.39161.4 keeps shared data through ${scope} cleanup and restore`, async (context) => {
     const fixture = await createClaudeHomeFixture();
     context.after(() => removeClaudeHomeFixture(fixture));
     // Synthetic values for fields seen in current local Desktop records.
@@ -97,7 +97,7 @@ for (const scope of ["core", "deep"]) {
       gitAnchors: [], writtenBranches: [], shellFolders: [],
     });
     const savedState = `${JSON.stringify(state)}\n`;
-    const contents = transcript.replaceAll(recordedId, fixture.desktopId).replaceAll('"sdk-cli"', '"claude-desktop"');
+    const contents = transcripts.get("2.1.353").replaceAll(recordedId, fixture.desktopId).replaceAll('"sdk-cli"', '"claude-desktop"');
     await fs.writeFile(fixture.desktopStatePath, savedState);
     await fs.writeFile(fixture.desktopTranscript, contents);
     const folder = path.dirname(fixture.desktopStatePath);
@@ -106,11 +106,13 @@ for (const scope of ["core", "deep"]) {
     const shared = new Map([
       [path.join(folder, "account-plugins-sent.json"), '["fixture-plugin"]\n'],
       [path.join(backlog, "tasks.json"), '{"version":1,"items":[]}\n'],
+      [path.join(folder, "scheduled-tasks.json"), '{"scheduledTasks":[],"recordedSkips":{},"sundayAliasBoundaryStamped":true,"dayFieldsOrBoundaryStamped":true}\n'],
     ]);
     for (const [file, value] of shared) await fs.writeFile(file, value);
     const compatibility = await claude.diagnoseStorageCompatibility(fixture);
     assert.equal(compatibility.status, "ready");
     assert.ok(compatibility.builtFor.claudeDesktop.includes("19.9903.1"));
+    assert.ok(compatibility.builtFor.claudeDesktop.includes("19.39161.4"));
     const record = await claude.getSessionRecord({ ...fixture, id: fixture.desktopId });
     assert.equal(record.surface, "desktop");
     assert.equal(record.cwd, state.originCwd);

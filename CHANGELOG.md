@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.14.2] - 2026-12-20
+
+- Updated compatibility for Codex CLI 0.179.0, ChatGPT Desktop 26.1215.41732, Claude Code 2.1.353, and Claude Desktop 19.39161.4.
+- Thorough cleanup now includes selected ChatGPT Desktop references in its SQLite settings.
+- Support compressed Codex sessions in inspection, handoffs, Insights, and cleanup.
+- Updated the MCP SDK to 2.6.0.
+
 ## [0.14.1] - 2026-12-13
 
 - Updated compatibility for Codex CLI 0.177.4, ChatGPT Desktop 26.1209.41427, Claude Code 2.1.346, and Claude Desktop 19.9903.1.

@@ -195,7 +195,7 @@ Codex and Claude Code CLI sessions are supported on macOS, Linux, and Windows. L
 
 Inside WSL, Session Steward uses the Linux home folder. Run it from Windows to manage sessions in your Windows profile.
 
-Compatibility coverage was refreshed on December 13, 2026 for [Codex CLI 0.177.4](https://github.com/openai/codex/releases/tag/rust-v0.177.4), ChatGPT 26.1209.41427, [Claude Code 2.1.346](https://github.com/anthropics/claude-code/releases/tag/v2.1.346), and [Claude Desktop 19.9903.1](https://downloads.claude.ai/releases/darwin/universal/RELEASES.json). Tests cover local storage, cleanup and recovery, and transcripts recorded against local mock responses.
+Compatibility coverage was refreshed on December 20, 2026 for [Codex CLI 0.179.0](https://github.com/openai/codex/releases/tag/rust-v0.179.0), ChatGPT 26.1215.41732, [Claude Code 2.1.353](https://github.com/anthropics/claude-code/releases/tag/v2.1.353), and [Claude Desktop 19.39161.4](https://downloads.claude.ai/releases/darwin/universal/RELEASES.json). Tests cover local storage, cleanup and recovery, and transcripts recorded against local mock responses.
 
 Storage checks still run against the actual files before cleanup. Unrecognized files are reported and retained, including Codex attachment files whose ownership cannot be established safely. Claude print-mode (`sdk-cli`) sessions are recognized as local CLI sessions.
 

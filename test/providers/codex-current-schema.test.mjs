@@ -3,6 +3,7 @@ import { copyFile, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import test from "node:test";
+import { zstdCompressSync } from "node:zlib";
 
 import { getProvider } from "../../lib/providers/index.mjs";
 import { executePreparedSessionCleanup, prepareSessionCleanup, runSessionCleanup } from "../../lib/session-cleanup.mjs";
@@ -16,6 +17,8 @@ for (const target of [
   { name: "ChatGPT Desktop", version: "26.1209.21633", key: "chatgptDesktop", fixture: "codex-chatgpt-26.1209.21633" },
   { name: "Codex CLI", version: "0.177.4", key: "codexCli", fixture: "codex-0.177.4" },
   { name: "ChatGPT Desktop", version: "26.1209.41427", key: "chatgptDesktop", fixture: "codex-chatgpt-26.1209.41427" },
+  { name: "Codex CLI", version: "0.179.0", key: "codexCli", fixture: "codex-0.179.0" },
+  { name: "ChatGPT Desktop", version: "26.1215.41732", key: "chatgptDesktop", fixture: "codex-chatgpt-26.1215.41732" },
 ]) {
   test(`${target.name} ${target.version} fresh and resumed messages and usage are readable`, async (context) => {
     const fixture = await createCodexHomeFixture();
@@ -38,6 +41,40 @@ for (const target of [
     assert.ok(compatibility.builtFor[target.key].includes(target.version));
   });
 }
+
+test("Codex resolves compressed canonical rollouts for listing, inspection and tokens", async (context) => {
+  const fixture = await createCodexHomeFixture();
+  context.after(() => removeCodexHomeFixture(fixture.codexHome));
+  const options = { codexHome: fixture.codexHome, id: fixtureSessionIds.parent };
+  const plain = (await codex.getSessionRecord(options)).rolloutPath;
+  const raw = await readFile(new URL("../fixtures/codex-0.179.0.jsonl", import.meta.url));
+  const compressed = zstdCompressSync(raw);
+  await writeFile(`${plain}.zst`, compressed);
+  await rm(plain);
+
+  const record = await codex.getSessionRecord(options);
+  assert.equal(record.rolloutPath, `${plain}.zst`);
+  assert.equal(record.rolloutMissing, false);
+  assert.equal(record.transcriptBytes, compressed.length);
+  const listed = await codex.listSessions({ ...options, minimumTranscriptBytes: compressed.length, sort: "size" });
+  assert.ok(listed.records.some(({ id }) => id === options.id));
+  const store = await codex.loadSessionStore(fixture);
+  assert.equal(store.recordsById.get(options.id).rolloutPath, record.rolloutPath);
+  const result = await codex.readSessionEvents({ ...options, tokens: true });
+  assert.equal(result.summary.asks, 2);
+  assert.equal(result.coverage.unparseable, 0);
+  assert.equal(result.window.complete, true);
+  assert.equal(result.composition.total, raw.length);
+  assert.equal(result.tokens.total, 16);
+  assert.equal((await codex.readSessionTokens(options)).total, 16);
+
+  // The native writer can materialize a plain file before removing its
+  // compressed sibling. The plain copy wins while both exist.
+  await writeFile(plain, raw);
+  assert.equal((await codex.getSessionRecord(options)).rolloutPath, plain);
+  await rm(`${plain}.zst`);
+  assert.equal((await codex.readSessionEvents({ ...options, tokens: true })).tokens.total, 16);
+});
 
 function ownedTables(version) {
   return [

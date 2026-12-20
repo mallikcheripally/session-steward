@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 import { promises as fs } from "node:fs";
 import path from "node:path";
 import test from "node:test";
+import { zstdCompressSync } from "node:zlib";
 
 import { createInsightsService } from "../lib/insights-service.mjs";
 import { createInsightsScanStore, readInPart, TOKEN_REASON_EFFECT, TOKEN_WARNING_EFFECT, FORK_TOKENS_UNVERIFIED } from "../lib/insights-scan.mjs";
@@ -42,6 +43,12 @@ async function forkWorld() {
   let service = createInsightsService({ settings, dataDirectory });
   return {
     fork,
+    async compress() {
+      for (const file of [parent.rolloutPath, fork.rolloutPath]) {
+        await fs.writeFile(`${file}.zst`, zstdCompressSync(await fs.readFile(file)));
+        await fs.rm(file);
+      }
+    },
     removeParent: () => fs.rm(parent.rolloutPath),
     // The fork resumed in March after the parent was gone: 2 more tokens.
     growFork: () => write(fork.rolloutPath, [...forkRows, ...turn("2026-03-04", 102, 2)]),
@@ -69,6 +76,20 @@ test("a fork's tokens leave out the parent turns it replays", async () => {
   const world = await forkWorld();
   try {
     // January holds only the parent's 99; the fork adds nothing there.
+    assert.equal(await world.tokens("2026-01-15"), 99);
+    assert.equal(await world.tokens("2026-02-15"), 1);
+    const row = await world.forkRow();
+    assert.equal(row.freshInput, 1);
+    assert.equal(row.partial, false);
+  } finally {
+    await world.close();
+  }
+});
+
+test("Insights counts compressed parent and fork transcripts without double counting", async () => {
+  const world = await forkWorld();
+  try {
+    await world.compress();
     assert.equal(await world.tokens("2026-01-15"), 99);
     assert.equal(await world.tokens("2026-02-15"), 1);
     const row = await world.forkRow();

@@ -6,6 +6,7 @@ import test from "node:test";
 import { zstdCompressSync } from "node:zlib";
 
 import { getProvider, listProviders } from "../../lib/providers/index.mjs";
+import { executePreparedSessionCleanup, prepareSessionCleanup, runSessionCleanup } from "../../lib/session-cleanup.mjs";
 import { queryRows } from "../../lib/storage/sqlite.mjs";
 import {
   appendTranscriptOnlySubagent,
@@ -547,6 +548,148 @@ test("Codex cleanup includes replacement and compressed rollouts and restores th
     "select count(*) as count from thread_history_projection_state where thread_id in (?, ?)",
     [replacementId, compressedId],
   )[0].count, 2);
+});
+
+for (const compressed of [false, true]) {
+  const representation = compressed ? "compressed" : "plain";
+  for (const scope of ["core", "deep"]) {
+    test(`Codex ${scope} cleanup retains recovery when a ${representation} rollout's other representation appears`, async (context) => {
+      const fixture = await createCodexHomeFixture();
+      context.after(() => removeCodexHomeFixture(fixture.codexHome));
+      const plain = fixture.transcripts.standalone;
+      const raw = await readFile(plain);
+      const original = compressed ? `${plain}.zst` : plain;
+      const alternate = compressed ? plain : `${plain}.zst`;
+      const newer = Buffer.concat([raw, Buffer.from('{"type":"event_msg","payload":{"type":"user_message","message":"New work"}}\n')]);
+      const encode = (data, filePath) => filePath.endsWith(".zst") ? zstdCompressSync(data) : data;
+      const originalBytes = encode(raw, original);
+      const alternateBytes = encode(newer, alternate);
+      if (compressed) {
+        await writeFile(original, originalBytes);
+        await rm(plain);
+      }
+      const args = { options: fixture, provider: codex, recordIds: [fixtureSessionIds.standalone], scope };
+      const { plan } = await prepareSessionCleanup(args);
+      assert.deepEqual(plan.transcriptPaths, [original]);
+      assert.equal(plan.transcriptFileCount, 1);
+      assert.equal(plan.transcriptBytes, originalBytes.length);
+
+      const result = await runSessionCleanup({
+        ...args,
+        onProgress: async ({ phase, progress }) => {
+          if (phase === "cleanup" && progress === 90) await writeFile(alternate, alternateBytes);
+        },
+      });
+      assert.equal(result.verification.complete, false);
+      assert.equal(result.verification.remainingTranscriptCount, 1);
+      assert.equal(result.status, "recovery-failed");
+      assert.equal(result.recovery.backupRetained, true);
+      assert.deepEqual(await readFile(alternate), alternateBytes);
+      const backups = await codex.listSessionDeletionBackups(fixture);
+      assert.equal(backups.length, 1);
+      assert.equal(backups[0].restorable, true);
+      assert.deepEqual(await readFile(path.join(backups[0].backupDirectory, "transcripts", path.basename(original))), originalBytes);
+    });
+  }
+}
+
+test("Codex invalidates a reviewed selection when the absent rollout representation appears", async (context) => {
+  const fixture = await createCodexHomeFixture();
+  context.after(() => removeCodexHomeFixture(fixture.codexHome));
+  const plain = fixture.transcripts.standalone;
+  const raw = await readFile(plain);
+  const args = { options: fixture, provider: codex, recordIds: [fixtureSessionIds.standalone], scope: "core" };
+  const preview = await prepareSessionCleanup(args);
+  const compressed = zstdCompressSync(raw);
+  await writeFile(`${plain}.zst`, compressed);
+  await assert.rejects(executePreparedSessionCleanup({ ...args, expectedFingerprint: preview.fingerprint }), { code: "DELETION_PLAN_REVIEW_REQUIRED" });
+  assert.deepEqual(await readFile(plain), raw);
+  assert.deepEqual(await readFile(`${plain}.zst`), compressed);
+  assert.deepEqual(await codex.listSessionDeletionBackups(fixture), []);
+});
+
+test("Codex stops before mutation when a rollout changes representation during backup", async (context) => {
+  const fixture = await createCodexHomeFixture();
+  context.after(() => removeCodexHomeFixture(fixture.codexHome));
+  const plain = fixture.transcripts.standalone;
+  const raw = await readFile(plain);
+  const compressed = zstdCompressSync(raw);
+  let changed = false;
+  await assert.rejects(runSessionCleanup({
+    options: fixture, provider: codex, recordIds: [fixtureSessionIds.standalone], scope: "deep",
+    onProgress: async ({ phase }) => {
+      if (phase === "backup" && !changed) {
+        changed = true;
+        await writeFile(`${plain}.zst`, compressed);
+        await rm(plain);
+      }
+    },
+  }), /transcript files changed/u);
+  assert.equal(changed, true);
+  assert.deepEqual(await readFile(`${plain}.zst`), compressed);
+  assert.equal((await codex.getSessionRecord({ ...fixture, id: fixtureSessionIds.standalone })).id, fixtureSessionIds.standalone);
+  assert.deepEqual(await codex.listSessionDeletionBackups(fixture), []);
+});
+
+test("Codex preserves a replacement at the original transcript path during recovery", async (context) => {
+  const fixture = await createCodexHomeFixture();
+  context.after(() => removeCodexHomeFixture(fixture.codexHome));
+  const plain = fixture.transcripts.standalone;
+  const raw = await readFile(plain);
+  const newer = Buffer.concat([raw, Buffer.from('{"type":"event_msg","payload":{"type":"user_message","message":"New work"}}\n')]);
+  const result = await runSessionCleanup({
+    options: fixture, provider: codex, recordIds: [fixtureSessionIds.standalone], scope: "core",
+    onProgress: async ({ phase, progress }) => {
+      if (phase === "cleanup" && progress === 90) await writeFile(plain, newer);
+    },
+  });
+  assert.equal(result.status, "recovery-failed");
+  assert.equal(result.recovery.backupRetained, true);
+  assert.deepEqual(await readFile(plain), newer);
+  const [backup] = await codex.listSessionDeletionBackups(fixture);
+  assert.deepEqual(await readFile(path.join(backup.backupDirectory, "transcripts", path.basename(plain))), raw);
+});
+
+test("Codex deletes an unchanged compressed-only rollout and verifies both paths", async (context) => {
+  const fixture = await createCodexHomeFixture();
+  context.after(() => removeCodexHomeFixture(fixture.codexHome));
+  const plain = fixture.transcripts.standalone;
+  const compressed = `${plain}.zst`;
+  await writeFile(compressed, zstdCompressSync(await readFile(plain)));
+  await rm(plain);
+  const result = await runSessionCleanup({
+    options: fixture, provider: codex, recordIds: [fixtureSessionIds.standalone], scope: "deep",
+  });
+  assert.equal(result.status, "completed");
+  assert.equal(result.verification.complete, true);
+  assert.equal(result.deletedTranscriptCount, 1);
+  assert.equal(result.skippedTranscriptCount, 0);
+  await assert.rejects(access(plain), { code: "ENOENT" });
+  await assert.rejects(access(compressed), { code: "ENOENT" });
+  assert.deepEqual(await codex.listSessionDeletionBackups(fixture), []);
+});
+
+test("Codex retains recovery when a selected writer becomes active before verification", async (context) => {
+  const fixture = await createCodexHomeFixture();
+  const directory = path.join(fixture.codexHome, "thread-writer-locks");
+  await mkdir(directory);
+  let holder;
+  context.after(async () => {
+    await holder?.release();
+    await removeCodexHomeFixture(fixture.codexHome);
+  });
+  const result = await runSessionCleanup({
+    options: fixture, provider: codex, recordIds: [fixtureSessionIds.standalone], scope: "core",
+    onProgress: async ({ phase, progress }) => {
+      if (phase === "cleanup" && progress === 90) {
+        holder = await holdFileLock(path.join(directory, `${fixtureSessionIds.standalone}.lock`));
+      }
+    },
+  });
+  assert.equal(result.verification.complete, false);
+  assert.equal(result.status, "recovery-failed");
+  assert.equal(result.recovery.backupRetained, true);
+  assert.equal((await codex.listSessionDeletionBackups(fixture)).length, 1);
 });
 
 test("Codex cleanup keeps rollout history referenced by an unselected session", async (context) => {

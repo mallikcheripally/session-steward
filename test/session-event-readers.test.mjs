@@ -4,6 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import test from "node:test";
+import { zstdCompressSync } from "node:zlib";
 
 import { getProvider } from "../lib/providers/index.mjs";
 import {
@@ -821,6 +822,25 @@ test("session event readers distinguish absent and empty transcripts", async (co
 test("snapshot JSONL reading is bounded to the opened file state", async (context) => {
   const directory = await fs.mkdtemp(path.join(os.tmpdir(), "session-steward-events-"));
   context.after(() => fs.rm(directory, { force: true, recursive: true }));
+
+  await context.test("streams compressed JSONL within line limits and detects an incomplete frame", async () => {
+    const filePath = path.join(directory, "compressed.jsonl.zst");
+    const raw = Buffer.from(`${jsonLine({ value: 1 })}${jsonLine({ value: "x".repeat(100_000) })}${jsonLine({ value: 2 })}`);
+    const compressed = zstdCompressSync(raw);
+    await fs.writeFile(filePath, compressed);
+    const entries = [];
+    const read = await visitJsonlSnapshotEntries(filePath, (entry) => entries.push(entry), { maxLineBytes: 64 });
+    assert.equal(read.complete, true);
+    assert.equal(read.decodedBytes, raw.length);
+    assert.equal(read.snapshotBytes, compressed.length);
+    assert.deepEqual(entries.map(({ parsed, oversized }) => [parsed?.value, oversized]), [[1, false], [undefined, true], [2, false]]);
+    const early = await visitJsonlSnapshotEntries(filePath, () => false);
+    assert.equal(early.stoppedEarly, true);
+    assert.equal(early.complete, false);
+    await fs.writeFile(filePath, compressed.subarray(0, -3));
+    const truncated = await visitJsonlSnapshotEntries(filePath, () => {}, { maxLineBytes: 64 });
+    assert.equal(truncated.complete, false);
+  });
 
   await context.test("ignores bytes appended after the snapshot", async () => {
     const filePath = path.join(directory, "growing.jsonl");

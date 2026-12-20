@@ -65,6 +65,35 @@ test("a transcript that grows is scanned again", async () => {
   }
 });
 
+test("the compressed rollout reader refreshes existing Codex scans and keeps their saved figures", async () => {
+  const { root, data } = await workspace();
+  const codexTranscript = path.join(root, "a.jsonl.zst");
+  const claudeTranscript = path.join(root, "b.jsonl");
+  await fs.writeFile(codexTranscript, "fixture");
+  await fs.writeFile(claudeTranscript, "fixture");
+  const facts = [fact("a", codexTranscript), { ...fact("b", claudeTranscript), providerId: "claude-code" }];
+  const first = await createInsightsScanStore({ dataDirectory: data });
+  try {
+    await scanSessions({ pending: await pendingScans(facts, first.read()), store: first, readEvents: async () => result(1, 4) });
+  } finally {
+    first.close();
+  }
+  const { DatabaseSync } = await import("node:sqlite");
+  const db = new DatabaseSync(path.join(data, "insights.sqlite"));
+  db.exec("pragma user_version = 9");
+  db.close();
+  const store = await createInsightsScanStore({ dataDirectory: data });
+  try {
+    assert.equal(store.read().get("a").commands, 4);
+    assert.equal(store.read().get("b").commands, 4);
+    const pending = await pendingScans(facts, store.read());
+    assert.deepEqual(pending.map(({ fact: { id } }) => id), ["a"]);
+  } finally {
+    store.close();
+    await fs.rm(root, { recursive: true, force: true });
+  }
+});
+
 test("an unreadable transcript is skipped without failing the run", async () => {
   const { root, data } = await workspace();
   const good = path.join(root, "good.jsonl");
