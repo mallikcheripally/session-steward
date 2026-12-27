@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.14.3] - 2026-12-26
+
+- Updated compatibility for Codex CLI 0.180.0, ChatGPT Desktop 26.1218.51550, Claude Code 2.1.358, and Claude Desktop 20.3155.1.
+- Clean up and recover Codex rollout images while preserving images shared by other sessions.
+- Preserve Claude connector downloads and scheduled tasks.
+- Updated the development dependency cross-spawn to 7.1.2.
+
 ## [0.14.2] - 2026-12-20
 
 - Updated compatibility for Codex CLI 0.179.0, ChatGPT Desktop 26.1215.41732, Claude Code 2.1.353, and Claude Desktop 19.39161.4.

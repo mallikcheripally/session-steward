@@ -23,6 +23,19 @@ async function fixture(context, options) {
   return value;
 }
 const exportCodex = (value, extra = {}) => createSessionHandoff({ providerId: "codex", providerHome: value.codexHome, id: fixtureSessionIds.parent, target: "claude", ...extra });
+
+test("Codex 0.180 image references are reported once and excluded from handoff text", async (context) => {
+  const value = await fixture(context);
+  const imageLine = await fs.readFile(new URL("./fixtures/codex-0.180.0-image.jsonl", import.meta.url), "utf8");
+  const recorded = JSON.parse(imageLine);
+  await fs.appendFile(value.transcripts.parent, imageLine);
+  const result = await exportCodex(value);
+  assert.ok(result.warnings.some((warning) => warning.startsWith("1 file/image/document attachments")));
+  const text = await archive(result);
+  assert.match(text, /Compatibility fixture request/u);
+  assert.ok(!text.includes(recorded.images[0].digest));
+  assert.ok(!text.includes("data:image/png;base64,"));
+});
 async function archive(result) {
   const names = (await fs.readdir(path.join(result.directory, "history"))).sort();
   return (await Promise.all(names.map(name => fs.readFile(path.join(result.directory, "history", name), "utf8")))).join("");

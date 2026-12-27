@@ -19,6 +19,8 @@ for (const target of [
   { name: "ChatGPT Desktop", version: "26.1209.41427", key: "chatgptDesktop", fixture: "codex-chatgpt-26.1209.41427" },
   { name: "Codex CLI", version: "0.179.0", key: "codexCli", fixture: "codex-0.179.0" },
   { name: "ChatGPT Desktop", version: "26.1215.41732", key: "chatgptDesktop", fixture: "codex-chatgpt-26.1215.41732" },
+  { name: "Codex CLI", version: "0.180.0", key: "codexCli", fixture: "codex-0.180.0" },
+  { name: "ChatGPT Desktop", version: "26.1218.51550", key: "chatgptDesktop", fixture: "codex-chatgpt-26.1218.51550" },
 ]) {
   test(`${target.name} ${target.version} fresh and resumed messages and usage are readable`, async (context) => {
     const fixture = await createCodexHomeFixture();

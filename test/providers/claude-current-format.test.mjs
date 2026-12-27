@@ -9,7 +9,7 @@ import { createClaudeHomeFixture, removeClaudeHomeFixture } from "../fixtures/cl
 const claude = getProvider("claude-code");
 // Recorded with the official CLIs in isolated homes, --bare --print,
 // and a loopback SSE mock. No real model request or credentials were used.
-const resumedVersions = new Set(["2.1.341", "2.1.345", "2.1.346", "2.1.353"]);
+const resumedVersions = new Set(["2.1.341", "2.1.345", "2.1.346", "2.1.353", "2.1.358"]);
 const transcripts = new Map(await Promise.all(["2.1.325", "2.1.330", "2.1.332", "2.1.337", ...resumedVersions].map(async (version) => [
   version, await fs.readFile(new URL(`../fixtures/claude-${version}.jsonl`, import.meta.url), "utf8"),
 ])));
@@ -86,7 +86,7 @@ test("current Claude Desktop metadata is skipped without hiding unknown records 
 });
 
 for (const scope of ["core", "deep"]) {
-  test(`Claude Desktop 19.39161.4 keeps shared data through ${scope} cleanup and restore`, async (context) => {
+  test(`Claude Desktop 20.3155.1 keeps shared data through ${scope} cleanup and restore`, async (context) => {
     const fixture = await createClaudeHomeFixture();
     context.after(() => removeClaudeHomeFixture(fixture));
     // Synthetic values for fields seen in current local Desktop records.
@@ -97,7 +97,7 @@ for (const scope of ["core", "deep"]) {
       gitAnchors: [], writtenBranches: [], shellFolders: [],
     });
     const savedState = `${JSON.stringify(state)}\n`;
-    const contents = transcripts.get("2.1.353").replaceAll(recordedId, fixture.desktopId).replaceAll('"sdk-cli"', '"claude-desktop"');
+    const contents = transcripts.get("2.1.358").replaceAll(recordedId, fixture.desktopId).replaceAll('"sdk-cli"', '"claude-desktop"');
     await fs.writeFile(fixture.desktopStatePath, savedState);
     await fs.writeFile(fixture.desktopTranscript, contents);
     const folder = path.dirname(fixture.desktopStatePath);
@@ -113,6 +113,7 @@ for (const scope of ["core", "deep"]) {
     assert.equal(compatibility.status, "ready");
     assert.ok(compatibility.builtFor.claudeDesktop.includes("19.9903.1"));
     assert.ok(compatibility.builtFor.claudeDesktop.includes("19.39161.4"));
+    assert.ok(compatibility.builtFor.claudeDesktop.includes("20.3155.1"));
     const record = await claude.getSessionRecord({ ...fixture, id: fixture.desktopId });
     assert.equal(record.surface, "desktop");
     assert.equal(record.cwd, state.originCwd);
@@ -144,4 +145,27 @@ test("Claude accepts CLI and print-mode copies of one local session while retain
   store = await claude.loadDeletionStore({ ...fixture, recordIds: [fixture.cliId] });
   const plan = await claude.planSessionDeletion({ store, recordIds: [fixture.cliId] });
   assert.equal(plan.transcriptPaths.includes(fixture.cliTranscript), false);
+});
+
+test("Claude connector downloads and scheduled tasks are preserved independently of session cleanup", async (context) => {
+  const fixture = await createClaudeHomeFixture();
+  context.after(() => removeClaudeHomeFixture(fixture));
+  const downloads = path.join(fixture.claudeHome, "projects", "connector-downloads");
+  const tasks = path.join(fixture.claudeHome, "scheduled-tasks");
+  await fs.mkdir(downloads);
+  await fs.mkdir(tasks);
+  // Even a downloaded JSONL file containing Claude-shaped data is user content.
+  const downloaded = path.join(downloads, `${fixture.cliId}.jsonl`);
+  const contents = transcripts.get("2.1.358").replaceAll(recordedId, fixture.cliId);
+  await fs.writeFile(downloaded, contents);
+  const task = path.join(tasks, "example.md");
+  await fs.writeFile(task, "Scheduled task fixture.");
+  assert.equal((await claude.diagnoseStorageCompatibility(fixture)).status, "ready");
+  const store = await claude.loadDeletionStore({ ...fixture, recordIds: [fixture.cliId] });
+  const plan = await claude.planSessionDeletion({ store, recordIds: [fixture.cliId] });
+  assert.ok(!plan.transcriptPaths.includes(downloaded));
+  await claude.executeSessionDeletion({ store, plan, scope: "deep" });
+  assert.equal((await claude.verifySessionDeletion({ store, plan, scope: "deep" })).complete, true);
+  assert.equal(await fs.readFile(downloaded, "utf8"), contents);
+  assert.equal(await fs.readFile(task, "utf8"), "Scheduled task fixture.");
 });
